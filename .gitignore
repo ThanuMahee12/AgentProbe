@@ -25,3 +25,4 @@ venv/
 
 # Backups the installer writes
 *.bak-*
+site/

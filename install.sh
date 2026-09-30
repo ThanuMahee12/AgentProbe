@@ -9,7 +9,8 @@
 #   sudo ./install.sh --users a,b     wire only these users
 #   sudo ./install.sh --no-hooks      install the code, skip settings.json
 #   sudo ./install.sh --no-mcp        skip registering the MCP server
-#   sudo ./install.sh --uninstall     remove hooks and MCP entry (leaves code and data)
+#   sudo ./install.sh --no-timer      skip the 30-minute content publish timer
+#   sudo ./install.sh --uninstall     remove hooks, MCP entry and timer (leaves code and data)
 #
 # Idempotent: safe to re-run after a git pull.
 
@@ -19,12 +20,15 @@ PREFIX=/opt/agentprobe
 BIN=/usr/local/bin/agentprobe
 CONFIG_DIR=/etc/agentcontext
 CONFIG=$CONFIG_DIR/config.json
+UNIT_DIR=/etc/systemd/system
+CONTENT_ROOT="${AGENTPROBE_CONTENT:-/mnt/s3-thanudev12/content}"
 SRC="$(cd "$(dirname "$0")" && pwd)"
 
 PROJECT_ID="${AGENTPROBE_PROJECT:-agentcontext-sessions}"
 USER_EMAIL="${AGENTPROBE_EMAIL:-}"
 DO_HOOKS=1
 DO_MCP=1
+DO_TIMER=1
 UNINSTALL=0
 USERS=""
 
@@ -33,6 +37,7 @@ while [ $# -gt 0 ]; do
         --users)     USERS="$2"; shift 2 ;;
         --no-hooks)  DO_HOOKS=0; shift ;;
         --no-mcp)    DO_MCP=0; shift ;;
+        --no-timer)  DO_TIMER=0; shift ;;
         --uninstall) UNINSTALL=1; shift ;;
         -h|--help)
             # The flags are documented in the header comment; print it rather
@@ -210,6 +215,12 @@ if [ "$UNINSTALL" = "1" ]; then
     for u in $USER_LIST; do apply_hook "$u" uninstall; done
     echo "Removing MCP server registration:"
     for u in $USER_LIST; do apply_mcp "$u" uninstall; done
+    if [ -f "$UNIT_DIR/agentprobe-content.timer" ]; then
+        echo "Removing the content publish timer"
+        systemctl disable --now agentprobe-content.timer >/dev/null 2>&1 || true
+        rm -f "$UNIT_DIR/agentprobe-content.service" "$UNIT_DIR/agentprobe-content.timer"
+        systemctl daemon-reload
+    fi
     echo "Done. Code at $PREFIX and data in Firestore are untouched."
     exit 0
 fi
@@ -268,6 +279,38 @@ fi
 if [ "$DO_MCP" = "1" ]; then
     echo "Registering the memory MCP server (claude, gemini, antigravity, opencode):"
     for u in $USER_LIST; do apply_mcp "$u" install; done
+fi
+
+if [ "$DO_TIMER" = "1" ]; then
+    # A timer rather than a hook: content is written by hand and by agents in
+    # any session, and none of them should have to remember to publish. It runs
+    # as root because the S3 mount is root's. publish-docs refuses an unmounted
+    # root, so a dropped mount shows up as a failed unit, not as deletions.
+    echo "Installing the content publish timer (every 30 min, $CONTENT_ROOT)"
+    cat > "$UNIT_DIR/agentprobe-content.service" <<UNIT
+[Unit]
+Description=Publish AgentContext markdown content to Firestore
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=$BIN publish-docs $CONTENT_ROOT
+UNIT
+    cat > "$UNIT_DIR/agentprobe-content.timer" <<UNIT
+[Unit]
+Description=Publish AgentContext markdown content every 30 minutes
+
+[Timer]
+OnCalendar=*:0/30
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target
+UNIT
+    systemctl daemon-reload
+    systemctl enable --now agentprobe-content.timer >/dev/null
 fi
 
 echo

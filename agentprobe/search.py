@@ -454,6 +454,17 @@ class Search:
         """Candidate documents for one kind, deduplicated by path."""
         docs: Dict[str, Dict[str, Any]] = {}
 
+        if kind == "docs":
+            # Content is one collection per kind now; the "docs" kind stays a
+            # single search target so callers need not know how it is split.
+            from .content.kinds import COLLECTIONS
+
+            for collection in COLLECTIONS:
+                for d in self._query(collection, order_by="date", desc=True,
+                                     limit=opts.scan_for(kind)):
+                    docs.setdefault(d["_path"], d)
+            return list(docs.values())
+
         if kind in ("context", "notes"):
             for d in self._by_keyword(kind, query, opts):
                 docs[d["_path"]] = d

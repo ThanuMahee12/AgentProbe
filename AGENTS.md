@@ -43,12 +43,16 @@ agentprobe/
   memory.py       the shared memory record
   mcp_server.py   MCP server over stdio - memory + archive tools
   doctor.py       setup diagnostics; exits with the failure count
-  publish_docs.py publishes AgentContext's markdown (arguably the wrong repo)
+  content/        the markdown knowledge tree -> one Firestore collection per kind
+    kinds.py      the eight kinds, their folders and collections
+    parse.py      frontmatter, headings, mermaid diagrams
+    links.py      external links with the sentence around them
+    sync.py       change-only publish, backlinks, the mount guard
   probes/
     base.py       probe interface + shared identity helpers
     claude.py     Claude Code JSONL parser
-install.sh        machine-global installer: /opt tree, launcher, hooks, MCP
-docs/             install and MCP reference
+install.sh        machine-global installer: /opt tree, launcher, hooks, MCP, content timer
+docs/             install, MCP and content-model reference (built with zensical.toml)
 .claude/skills/   machine-setup, agent-memory
 ```
 

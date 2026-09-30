@@ -7,6 +7,7 @@
     agentprobe mcp             serve memory + archive over MCP (stdio)
     agentprobe doctor          what is set up, what is not, how to fix it
     agentprobe daily           publish per-day activity totals (counts only)
+    agentprobe publish-docs    publish the markdown content tree (plans, ideas, ...)
 
 `push` is what the SessionEnd hook calls. It is deliberately quiet on success
 and never exits non-zero for a capture failure: a hook that fails loudly when
@@ -146,28 +147,32 @@ def cmd_push(args: argparse.Namespace) -> int:
 
 
 def cmd_publish_docs(args: argparse.Namespace) -> int:
-    """Publish AgentContext's markdown content to Firestore."""
-    from .publish_docs import COLLECTION, PUBLIC_VISIBILITY, publish
+    """Publish the markdown content tree to Firestore, one collection per kind."""
+    from .content.kinds import BY_FOLDER
+    from .content.sync import NotMounted, publish
     from .store import Firestore
 
-    store = Firestore(Config.load())
-    stats = publish(store, args.path, dry_run=args.dry_run)
+    try:
+        stats = publish(Firestore(Config.load()), args.path, dry_run=args.dry_run,
+                        reconcile=args.reconcile, force=args.force)
+    except NotMounted as exc:
+        print("agentprobe: %s" % exc, file=sys.stderr)
+        return 1
 
     print("markdown found : %d" % stats["found"])
-    for section, n in sorted(stats["sections"].items()):
-        print("  %-14s %d" % (section, n))
-    if stats.get("status"):
-        print("visibility")
-        for vis, n in sorted(stats["status"].items()):
-            public = "  <- PUBLIC" if vis == PUBLIC_VISIBILITY else ""
-            print("  %-14s %d%s" % (vis, n, public))
+    for kind, n in sorted(stats["kinds"].items()):
+        print("  %-12s -> %-12s %d" % (kind, BY_FOLDER[kind].collection, n))
+    print("changed        : %d" % stats["changed"])
+    print("stale          : %d" % stats["stale"])
+    for line in stats["errors"]:
+        print("  ERROR    %s" % line, file=sys.stderr)
+    for line in stats["dangling"]:
+        print("  dangling %s" % line)
     if args.dry_run:
         print("  (dry run - nothing written)")
     else:
-        print("  published to %s/ %s" % (
-            COLLECTION,
-            ("(%d stale removed)" % stats["removed"]) if stats["removed"] else ""))
-    return 0
+        print("written %d, removed %d" % (stats["written"], stats["removed"]))
+    return 1 if stats["errors"] else 0
 
 
 def cmd_mcp(args: argparse.Namespace) -> int:
@@ -272,9 +277,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     day.add_argument("--dry-run", action="store_true")
 
     pub = sub.add_parser("publish-docs", parents=[common],
-                         help="publish AgentContext markdown content to Firestore")
-    pub.add_argument("path", help="the content/ directory")
+                         help="publish the markdown content tree to Firestore")
+    pub.add_argument("path", nargs="?", default="/mnt/s3-thanudev12/content",
+                     help="the content/ directory (default: the S3 mount)")
     pub.add_argument("--dry-run", action="store_true")
+    pub.add_argument("--reconcile", action="store_true",
+                     help="also delete Firestore documents with no file, not only ones this machine published")
+    pub.add_argument("--force", action="store_true", help="rewrite every document, changed or not")
 
     args = parser.parse_args(argv)
 

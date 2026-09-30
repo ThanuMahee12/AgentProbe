@@ -1,0 +1,40 @@
+# Project docs for AgentProbe, built with Zensical (https://zensical.org).
+#
+#   pip install zensical
+#   zensical serve        # http://localhost:8000
+#   zensical build        # -> site/
+#
+# This is the documentation of the code. Knowledge content - plans, ideas,
+# topics - is not built here; it lives on S3 and is rendered by AgentContext.
+
+[project]
+site_name = "AgentProbe"
+site_description = "Collects AI coding-session history and makes it searchable"
+repo_url = "https://github.com/ThanuMahee12/AgentProbe"
+docs_dir = "docs"
+site_dir = "site"
+
+nav = [
+  { "Install" = "install.md" },
+  { "MCP server" = "mcp.md" },
+  { "Content model" = "content-model.md" },
+]
+
+[project.theme]
+features = ["navigation.instant", "content.code.copy", "search.highlight"]
+
+[[project.theme.palette]]
+scheme = "default"
+toggle.icon = "lucide/moon"
+toggle.name = "Dark mode"
+
+[[project.theme.palette]]
+scheme = "slate"
+toggle.icon = "lucide/sun"
+toggle.name = "Light mode"
+
+# Mermaid fences render as diagrams, the same syntax content documents use.
+[project.markdown_extensions.pymdownx.superfences]
+custom_fences = [
+  { name = "mermaid", class = "mermaid", format = "pymdownx.superfences.fence_code_format" },
+]
