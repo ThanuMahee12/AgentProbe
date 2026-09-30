@@ -21,6 +21,7 @@ class Kind:
 KINDS = (
     Kind("plans", "plans"),
     Kind("discussions", "discussions"),
+    Kind("decisions", "decisions"),
     Kind("ideas", "ideas"),
     Kind("brainstorms", "brainstorms"),
     Kind("workflows", "workflows"),

@@ -9,7 +9,8 @@ dashboard. This page is the format an author, human or agent, writes.
 ```
 /mnt/s3-thanudev12/agents/probe/content/
   plans/        YYYY/MM/DD/<slug>.md    what we intend to do, and in what order
-  discussions/  YYYY/MM/DD/<slug>.md    a conversation or decision worth keeping
+  discussions/  YYYY/MM/DD/<slug>.md    a conversation worth keeping
+  decisions/    YYYY/MM/DD/<slug>.md    a choice made: what, why, what was rejected
   ideas/        YYYY/MM/DD/<slug>.md    something that might be worth doing
   brainstorms/  YYYY/MM/DD/<slug>.md    longer exploratory pieces
   workflows/    YYYY/MM/DD/<slug>.md    how a thing is done, step by step
@@ -30,6 +31,7 @@ starting with `_` or `.` and any `README.md` are ignored.
 |---|---|
 | `plans/` | `plans` |
 | `discussions/` | `discussions` |
+| `decisions/` | `decisions` |
 | `ideas/` | `ideas` |
 | `brainstorms/` | `brainstorms` |
 | `workflows/` | `workflows` |

@@ -44,7 +44,7 @@ agentprobe/
   mcp_server.py   MCP server over stdio - memory + archive tools
   doctor.py       setup diagnostics; exits with the failure count
   content/        the markdown knowledge tree -> one Firestore collection per kind
-    kinds.py      the eight kinds, their folders and collections
+    kinds.py      the kinds, their folders and collections
     parse.py      frontmatter, headings, mermaid diagrams
     links.py      external links with the sentence around them
     sync.py       change-only publish, backlinks, the mount guard
