@@ -35,6 +35,10 @@ FIREBASE_TOOLS_FALLBACKS = [
 
 DEFAULT_PROJECT = "agentcontext-sessions"
 
+#: Where the markdown content tree lives. Under agents/probe/ so everything
+#: AgentProbe owns in the bucket sits under one prefix, apart from pipeline data.
+DEFAULT_CONTENT_ROOT = "/mnt/s3-thanudev12/agents/probe/content"
+
 
 class Config:
     def __init__(self, data: Optional[Dict[str, Any]] = None) -> None:
@@ -66,6 +70,10 @@ class Config:
     @property
     def project_id(self) -> str:
         return self._get("project_id", "AGENTPROBE_PROJECT", DEFAULT_PROJECT)
+
+    @property
+    def content_root(self) -> str:
+        return self._get("content_root", "AGENTPROBE_CONTENT", DEFAULT_CONTENT_ROOT)
 
     @property
     def user_email(self) -> str:
@@ -128,6 +136,7 @@ class Config:
             "user_email": self.user_email or "(unset)",
             "enabled": self.enabled,
             "state_dir": self.state_dir,
+            "content_root": self.content_root,
             "credential": "service-account" if sa else ("refresh-token" if rt else None),
             "credential_path": sa or rt,
         }

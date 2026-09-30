@@ -21,8 +21,6 @@ from ..store import Firestore
 from . import links, parse
 from .kinds import BY_FOLDER, COLLECTIONS, KINDS, Kind, resolve
 
-DEFAULT_ROOT = "/mnt/s3-thanudev12/content"
-
 #: Visibility is deliberately NOT `status`. `status` is a workflow state the
 #: author chooses - open, implementing, done - and overloading it to also mean
 #: "the world can read this" makes every workflow rename a security change.
@@ -234,7 +232,7 @@ def _write(store: Firestore, path: str, fields: Dict[str, Any]) -> Dict[str, Any
     return w
 
 
-def publish(store: Firestore, root: str = DEFAULT_ROOT, dry_run: bool = False,
+def publish(store: Firestore, root: str, dry_run: bool = False,
             reconcile: bool = False, force: bool = False) -> Dict[str, Any]:
     check_mount(root)
     loaded = load(root)

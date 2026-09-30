@@ -7,7 +7,7 @@ dashboard. This page is the format an author, human or agent, writes.
 ## Where files go
 
 ```
-/mnt/s3-thanudev12/content/
+/mnt/s3-thanudev12/agents/probe/content/
   plans/        YYYY/MM/DD/<slug>.md    what we intend to do, and in what order
   discussions/  YYYY/MM/DD/<slug>.md    a conversation or decision worth keeping
   ideas/        YYYY/MM/DD/<slug>.md    something that might be worth doing
@@ -133,10 +133,12 @@ own subcollection, because a drawing runs to megabytes.
 
 ```bash
 agentprobe publish-docs --dry-run     # counts, changes, dangling refs - writes nothing
-agentprobe publish-docs               # default root: /mnt/s3-thanudev12/content
+agentprobe publish-docs               # root: content_root in /etc/agentcontext/config.json
 agentprobe publish-docs --reconcile   # also delete documents that have no file
 ```
 
+The root is `content_root` in `/etc/agentcontext/config.json` (or
+`AGENTPROBE_CONTENT`), defaulting to `/mnt/s3-thanudev12/agents/probe/content`.
 The `agentprobe-content.timer` systemd unit runs the second form every 30
 minutes. `install.sh` installs it; `--no-timer` skips it.
 

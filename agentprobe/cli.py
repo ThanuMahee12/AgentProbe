@@ -48,7 +48,7 @@ def cmd_status(args: argparse.Namespace) -> int:
     info = config.describe()
 
     print("AgentProbe")
-    for key in ("config_file", "project_id", "user_email", "enabled", "state_dir"):
+    for key in ("config_file", "project_id", "user_email", "enabled", "state_dir", "content_root"):
         print("  %-14s %s" % (key, info[key]))
     print("  %-14s %s" % ("credential", info["credential"] or "NONE FOUND"))
     if info["credential_path"]:
@@ -152,8 +152,9 @@ def cmd_publish_docs(args: argparse.Namespace) -> int:
     from .content.sync import NotMounted, publish
     from .store import Firestore
 
+    config = Config.load()
     try:
-        stats = publish(Firestore(Config.load()), args.path, dry_run=args.dry_run,
+        stats = publish(Firestore(config), args.path or config.content_root, dry_run=args.dry_run,
                         reconcile=args.reconcile, force=args.force)
     except NotMounted as exc:
         print("agentprobe: %s" % exc, file=sys.stderr)
@@ -278,8 +279,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     pub = sub.add_parser("publish-docs", parents=[common],
                          help="publish the markdown content tree to Firestore")
-    pub.add_argument("path", nargs="?", default="/mnt/s3-thanudev12/content",
-                     help="the content/ directory (default: the S3 mount)")
+    pub.add_argument("path", nargs="?", default="",
+                     help="the content directory (default: content_root from config)")
     pub.add_argument("--dry-run", action="store_true")
     pub.add_argument("--reconcile", action="store_true",
                      help="also delete Firestore documents with no file, not only ones this machine published")

@@ -21,7 +21,6 @@ BIN=/usr/local/bin/agentprobe
 CONFIG_DIR=/etc/agentcontext
 CONFIG=$CONFIG_DIR/config.json
 UNIT_DIR=/etc/systemd/system
-CONTENT_ROOT="${AGENTPROBE_CONTENT:-/mnt/s3-thanudev12/content}"
 SRC="$(cd "$(dirname "$0")" && pwd)"
 
 PROJECT_ID="${AGENTPROBE_PROJECT:-agentcontext-sessions}"
@@ -286,7 +285,7 @@ if [ "$DO_TIMER" = "1" ]; then
     # any session, and none of them should have to remember to publish. It runs
     # as root because the S3 mount is root's. publish-docs refuses an unmounted
     # root, so a dropped mount shows up as a failed unit, not as deletions.
-    echo "Installing the content publish timer (every 30 min, $CONTENT_ROOT)"
+    echo "Installing the content publish timer (every 30 min)"
     cat > "$UNIT_DIR/agentprobe-content.service" <<UNIT
 [Unit]
 Description=Publish AgentContext markdown content to Firestore
@@ -295,7 +294,7 @@ Wants=network-online.target
 
 [Service]
 Type=oneshot
-ExecStart=$BIN publish-docs $CONTENT_ROOT
+ExecStart=$BIN publish-docs
 UNIT
     cat > "$UNIT_DIR/agentprobe-content.timer" <<UNIT
 [Unit]
