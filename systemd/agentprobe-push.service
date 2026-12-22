@@ -1,6 +1,0 @@
-[Unit]
-Description=Push pending agent sessions to the shared store
-
-[Service]
-Type=oneshot
-ExecStart=/usr/local/bin/agentprobe push --quiet

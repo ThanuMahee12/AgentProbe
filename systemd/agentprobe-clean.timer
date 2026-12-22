@@ -3,7 +3,7 @@ Description=Daily cleanup of old pushed transcripts
 
 [Timer]
 OnCalendar=daily
-# Run after the retry timer has had a chance to push anything missed, so a session
+# Run after the agentprobe-push@ timer has had a chance to push anything missed, so a session
 # is pushed before it can age out.
 RandomizedDelaySec=30min
 Persistent=true

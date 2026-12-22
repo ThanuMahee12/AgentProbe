@@ -9,8 +9,8 @@
 #   sudo ./install.sh --users a,b     wire only these users
 #   sudo ./install.sh --no-hooks      install the code, skip settings.json
 #   sudo ./install.sh --no-mcp        skip registering the MCP server
-#   sudo ./install.sh --no-timer      skip the 30-minute content publish timer
-#   sudo ./install.sh --uninstall     remove hooks, MCP entry and timer (leaves code and data)
+#   sudo ./install.sh --no-timer      skip the content publish and session push timers
+#   sudo ./install.sh --uninstall     remove hooks, MCP entry and timers (leaves code and data)
 #
 # Idempotent: safe to re-run after a git pull.
 
@@ -58,6 +58,45 @@ discover_users() {
 }
 
 [ -n "$USERS" ] && USER_LIST=$(echo "$USERS" | tr ',' ' ') || USER_LIST=$(discover_users)
+
+# --------------------------------------------------------------------------
+# skills
+# --------------------------------------------------------------------------
+
+# The plugin ships these skills, but the plugin also carries the hook and MCP
+# entry this installer writes, so enabling both double-fires. Link the skills
+# into ~/.claude/skills instead. `init` is left out: at user level it would
+# shadow Claude Code's built-in /init, which the plugin avoids by namespacing.
+SKILL_SKIP="init"
+
+apply_skills() {
+    local user="$1" action="$2" home dir name link
+    home=$(getent passwd "$user" | cut -d: -f6)
+    [ -d "$home" ] || return 0
+    dir="$home/.claude/skills"
+
+    # Remove only links that point into our tree; a user's own skill of the same
+    # name is theirs and is never touched.
+    for link in "$dir"/*; do
+        [ -L "$link" ] && case "$(readlink "$link")" in "$PREFIX/skills/"*) rm -f "$link" ;; esac
+    done
+    [ "$action" = "install" ] || { echo "  $user"; return 0; }
+
+    mkdir -p "$dir"
+    local linked=""
+    for src in "$PREFIX/skills"/*/; do
+        name=$(basename "$src")
+        case " $SKILL_SKIP " in *" $name "*) continue ;; esac
+        if [ -e "$dir/$name" ]; then
+            echo "  $user: kept own $name skill" >&2
+            continue
+        fi
+        ln -s "$PREFIX/skills/$name" "$dir/$name"
+        linked="$linked $name"
+    done
+    chown -h "$user":"$(id -gn "$user")" "$home/.claude" "$dir" "$dir"/* 2>/dev/null || true
+    echo "  $user:$linked"
+}
 
 # --------------------------------------------------------------------------
 # hooks
@@ -214,10 +253,20 @@ if [ "$UNINSTALL" = "1" ]; then
     for u in $USER_LIST; do apply_hook "$u" uninstall; done
     echo "Removing MCP server registration:"
     for u in $USER_LIST; do apply_mcp "$u" uninstall; done
+    echo "Removing linked skills:"
+    for u in $USER_LIST; do apply_skills "$u" uninstall; done
     if [ -f "$UNIT_DIR/agentprobe-content.timer" ]; then
         echo "Removing the content publish timer"
         systemctl disable --now agentprobe-content.timer >/dev/null 2>&1 || true
         rm -f "$UNIT_DIR/agentprobe-content.service" "$UNIT_DIR/agentprobe-content.timer"
+        systemctl daemon-reload
+    fi
+    if [ -f "$UNIT_DIR/agentprobe-push@.timer" ]; then
+        echo "Removing the session push timers"
+        for t in $(systemctl list-units --all --plain --no-legend 'agentprobe-push@*.timer' | awk '{print $1}'); do
+            systemctl disable --now "$t" >/dev/null 2>&1 || true
+        done
+        rm -f "$UNIT_DIR/agentprobe-push@.service" "$UNIT_DIR/agentprobe-push@.timer"
         systemctl daemon-reload
     fi
     echo "Done. Code at $PREFIX and data in Firestore are untouched."
@@ -233,6 +282,8 @@ mkdir -p "$PREFIX"
 rm -rf "$PREFIX/agentprobe"
 cp -r "$SRC/agentprobe" "$PREFIX/agentprobe"
 [ -f "$SRC/README.md" ] && cp "$SRC/README.md" "$PREFIX/"
+rm -rf "$PREFIX/skills"
+cp -r "$SRC/plugins/agentprobe/skills" "$PREFIX/skills"
 find "$PREFIX" -name '__pycache__' -type d -exec rm -rf {} + 2>/dev/null || true
 chown -R root:root "$PREFIX"
 find "$PREFIX" -type d -exec chmod 755 {} +
@@ -275,6 +326,11 @@ if [ "$DO_HOOKS" = "1" ]; then
     for u in $USER_LIST; do apply_hook "$u" install; done
 fi
 
+if [ "$DO_HOOKS" = "1" ]; then
+    echo "Linking Claude Code skills:"
+    for u in $USER_LIST; do apply_skills "$u" install; done
+fi
+
 if [ "$DO_MCP" = "1" ]; then
     echo "Registering the memory MCP server (claude, gemini, antigravity, opencode):"
     for u in $USER_LIST; do apply_mcp "$u" install; done
@@ -310,6 +366,41 @@ WantedBy=timers.target
 UNIT
     systemctl daemon-reload
     systemctl enable --now agentprobe-content.timer >/dev/null
+
+    # Gemini CLI and Antigravity have no session-end hook, so without this their
+    # sessions only reach the cloud when some Claude session happens to end. It
+    # also catches anything a hook-launched push missed. One instance per user,
+    # because session files and push state live in each user's home; the push
+    # lock and idempotent writes make overlapping with the hook harmless.
+    echo "Installing the session push timer (every 15 min):"
+    cat > "$UNIT_DIR/agentprobe-push@.service" <<UNIT
+[Unit]
+Description=Push AI coding sessions for %i to Firestore
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=%i
+ExecStart=$BIN push --quiet
+UNIT
+    cat > "$UNIT_DIR/agentprobe-push@.timer" <<UNIT
+[Unit]
+Description=Push AI coding sessions for %i every 15 minutes
+
+[Timer]
+OnCalendar=*:0/15
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target
+UNIT
+    systemctl daemon-reload
+    for u in $USER_LIST; do
+        systemctl enable --now "agentprobe-push@$u.timer" >/dev/null
+        echo "  $u"
+    done
 fi
 
 echo
