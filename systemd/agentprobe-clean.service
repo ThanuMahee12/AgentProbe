@@ -1,0 +1,7 @@
+[Unit]
+Description=Remove old local agent transcripts that are already pushed
+
+[Service]
+Type=oneshot
+# Deletes only what the cloud already holds; see agentprobe/clean.py.
+ExecStart=/usr/local/bin/agentprobe clean --days 7
