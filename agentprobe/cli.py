@@ -264,6 +264,29 @@ def cmd_doctor(args: argparse.Namespace) -> int:
                       network=not args.offline, as_json=args.json)
 
 
+def cmd_clean(args: argparse.Namespace) -> int:
+    """Delete old local copies that are already safe in the cloud. See clean.py."""
+    from .clean import clean
+
+    config = Config.load()
+    try:
+        from .store import State
+    except ImportError as exc:
+        # Without the push state nothing can be shown to be safe, so nothing goes.
+        print("agentprobe: cannot verify what was pushed, deleting nothing: %s" % exc,
+              file=sys.stderr)
+        return 1
+
+    s = clean(config, State(config), days=args.days, dry_run=args.dry_run)
+    verb = "would remove" if args.dry_run else "removed"
+    print("transcripts older than %d days : %d" % (args.days, s["transcripts_old"]))
+    print("  %-26s %d  (%.1f MB)" % (verb, s["transcripts_removed"], s["bytes"] / 1e6))
+    print("  kept, not pushed yet       %d" % s["transcripts_kept_unpushed"])
+    print("  kept, unreadable           %d" % s["transcripts_kept_unreadable"])
+    print("staged files %s : %d, kept (not published yet) : %d" % (verb, s["staged_removed"], s["staged_kept"]))
+    return 0
+
+
 def cmd_daily(args: argparse.Namespace) -> int:
     """Publish per-day totals. Counts only - see daily.py for why."""
     from .daily import COLLECTION, publish
@@ -333,6 +356,11 @@ def main(argv: Optional[List[str]] = None) -> int:
     doc.add_argument("--all-users", action="store_true",
                      help="check every account with a login shell (needs root)")
 
+    cl = sub.add_parser("clean", parents=[common],
+                        help="delete old local transcripts already pushed (never unpushed ones)")
+    cl.add_argument("--days", type=int, default=7, help="age in days by last modification (default 7)")
+    cl.add_argument("--dry-run", action="store_true", help="report only, delete nothing")
+
     day = sub.add_parser("daily", parents=[common],
                          help="publish per-day activity totals (counts only)")
     day.add_argument("--since", default="", help="YYYY-MM-DD lower bound")
@@ -357,6 +385,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return cmd_mcp(args)
     if args.command == "doctor":
         return cmd_doctor(args)
+    if args.command == "clean":
+        return cmd_clean(args)
     if args.command == "daily":
         return cmd_daily(args)
     if args.command == "publish-docs":

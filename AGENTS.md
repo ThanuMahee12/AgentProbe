@@ -44,6 +44,7 @@ agentprobe/
   mcp_server.py   MCP server over stdio - memory + archive tools
   doctor.py       setup diagnostics; exits with the failure count
   health.py       last-push result (shown by `status`) and the per-user push lock
+  clean.py        `agentprobe clean`: delete old local copies, only if already in the cloud
   content/        the markdown knowledge tree -> one Firestore collection per kind
     kinds.py      the kinds, their folders and collections
     parse.py      frontmatter, headings, mermaid diagrams
@@ -59,7 +60,7 @@ plugins/agentprobe/
   .claude-plugin/plugin.json
   hooks/hooks.json   SessionEnd -> agentprobe push --quiet
   .mcp.json          agentprobe mcp
-  skills/            init, storage-connect, decision, ideas, mr-review, machine-setup, agent-memory
+  skills/            init, storage-connect, task, topic, decision, ideas, mr-review, machine-setup, agent-memory
 ```
 
 The plugin is the Claude Code half of the wiring; `install.sh` still wires the
