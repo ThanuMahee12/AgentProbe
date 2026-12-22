@@ -1,0 +1,11 @@
+{
+  "name": "agentprobe",
+  "owner": { "name": "thanujan.mahendran" },
+  "plugins": [
+    {
+      "name": "agentprobe",
+      "source": "./plugins/agentprobe",
+      "description": "Session capture hook, memory MCP server and setup skills for AgentProbe."
+    }
+  ]
+}

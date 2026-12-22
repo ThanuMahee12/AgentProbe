@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "agentprobe": { "command": "agentprobe", "args": ["mcp"] }
+  }
+}

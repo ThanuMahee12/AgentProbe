@@ -22,6 +22,7 @@ import json
 import sys
 from typing import List, Optional
 
+from . import health
 from .config import Config
 from .context import extract_many
 from .probes.claude import ClaudeProbe
@@ -54,6 +55,17 @@ def cmd_status(args: argparse.Namespace) -> int:
     if info["credential_path"]:
         print("  %-14s %s" % ("", info["credential_path"]))
 
+    last = health.load(config)
+    if last:
+        line = "%s  %s" % (last["at"], "ok" if last["ok"] else "FAILED")
+        if last["ok"]:
+            line += "  %d pushed" % last["pushed"]
+        else:
+            line += "  %d in a row: %s" % (last["consecutive_failures"], last["error"])
+        print("  %-14s %s" % ("last push", line))
+    else:
+        print("  %-14s %s" % ("last push", "never"))
+
     sessions = _collect(config)
     print("\nDiscovered %d session(s)" % len(sessions))
 
@@ -76,12 +88,54 @@ def cmd_status(args: argparse.Namespace) -> int:
     return 0
 
 
+def _spawn_detached() -> None:
+    """Run the push in its own session and return at once.
+
+    SessionEnd hooks may only get a short time budget, and a first push of a big
+    transcript will not fit in it. A detached child is not killed with the hook.
+    PYTHONPATH is set explicitly because the child must find this package whatever
+    launcher started the hook.
+    """
+    import os
+    import subprocess
+
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env = dict(os.environ)
+    env["PYTHONPATH"] = root + (os.pathsep + env["PYTHONPATH"] if env.get("PYTHONPATH") else "")
+    subprocess.Popen(
+        [sys.executable, "-m", "agentprobe", "push", "--quiet"],
+        stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        start_new_session=True, env=env,
+    )
+
+
 def cmd_push(args: argparse.Namespace) -> int:
     config = Config.load()
 
     if not config.enabled:
         return 0
 
+    if args.detach:
+        try:
+            _spawn_detached()
+        except Exception as exc:  # never fail the hook, not even to start the push
+            print("agentprobe: could not start push: %s" % exc, file=sys.stderr)
+        return 0
+
+    # One push per account at a time. The loser exits quietly: the running push
+    # or the retry timer picks up anything it missed, and every write is idempotent.
+    lock = health.PushLock(config)
+    if not lock.acquire():
+        if args.verbose:
+            print("another push is running")
+        return 0
+    try:
+        return _push(args, config)
+    finally:
+        lock.release()
+
+
+def _push(args: argparse.Namespace, config: Config) -> int:
     try:
         from .store import Firestore, State
     except ImportError as exc:
@@ -98,6 +152,7 @@ def cmd_push(args: argparse.Namespace) -> int:
 
         pending = sessions if args.force else [s for s in sessions if not state.is_current(s)]
         if not pending:
+            health.record(config, True)
             if args.verbose:
                 print("nothing to push")
             return 0
@@ -129,11 +184,14 @@ def cmd_push(args: argparse.Namespace) -> int:
         state.save()
 
         if interrupted:
+            health.record(config, False, pushed=totals["sessions"],
+                          remaining=len(pending) - totals["sessions"], error=interrupted)
             print("agentprobe: stopped after %d session(s), %d remaining: %s" % (
                 totals["sessions"], len(pending) - totals["sessions"], interrupted),
                 file=sys.stderr)
             return 0
 
+        health.record(config, True, pushed=totals["sessions"])
         if args.verbose or not args.quiet:
             print("agentprobe: %d session(s), %d writes, %d context item(s) via %s" % (
                 totals["sessions"], totals["writes"], context_writes, store.creds.kind))
@@ -142,6 +200,7 @@ def cmd_push(args: argparse.Namespace) -> int:
     except Exception as exc:
         # Never fail the hook. A capture problem must not surface as a session
         # that ended badly.
+        health.record(config, False, error=str(exc))
         print("agentprobe: push failed: %s" % exc, file=sys.stderr)
         return 0
 
@@ -256,6 +315,8 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     push = sub.add_parser("push", help="push changed sessions to Firestore", parents=[common])
     push.add_argument("--force", action="store_true", help="ignore state, push everything")
+    push.add_argument("--detach", action="store_true",
+                      help="start the push in the background and return at once (for hooks)")
 
     export = sub.add_parser("export", help="dump parsed sessions to JSON", parents=[common])
     export.add_argument("path")
