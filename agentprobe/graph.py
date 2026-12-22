@@ -26,7 +26,7 @@ from .relations import Relations
 #: ticket key for Jira and ClickUp - the same spelling a person would type.
 Ref = Tuple[str, str, str]
 
-GITLAB_MR = re.compile(r"https?://[^/\s]*git[^/\s]*/(.+?)/-/merge_requests/(\d+)")
+GITLAB_MR = re.compile(r"https?://[^/\s]*git[^/\s]*/([\w.-]+(?:/[\w.-]+)+)/-/merge_requests/(\d+)")
 GITHUB_PR = re.compile(r"https?://github\.com/([^/\s]+/[^/\s]+)/pull/(\d+)")
 JIRA = re.compile(r"https?://[^/\s]+\.atlassian\.net/browse/([A-Z][A-Z0-9]+-\d+)")
 CLICKUP = re.compile(r"https?://app\.clickup\.com/(?:\d+/)?t/(?:\d+/)?([a-z0-9]+)", re.I)

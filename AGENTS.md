@@ -44,6 +44,7 @@ agentprobe/
   search.py       keyword search over the archive - PROVISIONAL, see below
   memory.py       the shared memory record
   members.py      dashboard accounts and their app_role claim (`agentprobe member`)
+  today.py        Today.jsonl per local day, the 17:00 end-of-day note (`eod`), the SessionStart notice
   mcp_server.py   MCP server over stdio - memory + archive tools
   doctor.py       setup diagnostics; exits with the failure count
   health.py       last-push result (shown by `status`) and the per-user push lock

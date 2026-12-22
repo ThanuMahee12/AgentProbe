@@ -9,7 +9,7 @@
 #   sudo ./install.sh --users a,b     wire only these users
 #   sudo ./install.sh --no-hooks      install the code, skip settings.json
 #   sudo ./install.sh --no-mcp        skip registering the MCP server
-#   sudo ./install.sh --no-timer      skip the content publish and session push timers
+#   sudo ./install.sh --no-timer      skip the content, session push and end-of-day timers
 #   sudo ./install.sh --uninstall     remove hooks, MCP entry and timers (leaves code and data)
 #
 # Idempotent: safe to re-run after a git pull.
@@ -123,24 +123,27 @@ except (FileNotFoundError, ValueError):
     settings = {}
 
 hooks = settings.setdefault("hooks", {})
-entries = hooks.get("SessionEnd") or []
-
-command = "%s push --quiet" % binary
+# SessionEnd pushes the session; SessionStart mentions the day's end-of-day
+# note once it is published after 17:00 (`agentprobe today notice` reads only
+# local state, so it adds no network call to opening a session).
+WANTED = {
+    "SessionEnd": "%s push --quiet" % binary,
+    "SessionStart": "%s today notice" % binary,
+}
 
 # Drop any agentprobe entry we previously wrote, so re-running updates in place
 # instead of stacking duplicates. Other tools' hooks are left alone.
 def ours(group):
     return any("agentprobe" in (h.get("command") or "") for h in group.get("hooks", []))
 
-entries = [g for g in entries if not ours(g)]
-
-if action == "install":
-    entries.append({"hooks": [{"type": "command", "command": command}]})
-
-if entries:
-    hooks["SessionEnd"] = entries
-else:
-    hooks.pop("SessionEnd", None)
+for event, command in WANTED.items():
+    entries = [g for g in (hooks.get(event) or []) if not ours(g)]
+    if action == "install":
+        entries.append({"hooks": [{"type": "command", "command": command}]})
+    if entries:
+        hooks[event] = entries
+    else:
+        hooks.pop(event, None)
 if not hooks:
     settings.pop("hooks", None)
 
@@ -259,6 +262,14 @@ if [ "$UNINSTALL" = "1" ]; then
         echo "Removing the content publish timer"
         systemctl disable --now agentprobe-content.timer >/dev/null 2>&1 || true
         rm -f "$UNIT_DIR/agentprobe-content.service" "$UNIT_DIR/agentprobe-content.timer"
+        systemctl daemon-reload
+    fi
+    if [ -f "$UNIT_DIR/agentprobe-today@.timer" ]; then
+        echo "Removing the end-of-day timers"
+        for t in $(systemctl list-units --all --plain --no-legend 'agentprobe-today@*.timer' | awk '{print $1}'); do
+            systemctl disable --now "$t" >/dev/null 2>&1 || true
+        done
+        rm -f "$UNIT_DIR/agentprobe-today@.service" "$UNIT_DIR/agentprobe-today@.timer"
         systemctl daemon-reload
     fi
     if [ -f "$UNIT_DIR/agentprobe-push@.timer" ]; then
@@ -399,6 +410,40 @@ UNIT
     systemctl daemon-reload
     for u in $USER_LIST; do
         systemctl enable --now "agentprobe-push@$u.timer" >/dev/null
+        echo "  $u"
+    done
+
+    # The end-of-day note: Today.jsonl rebuilt and, if anything changed,
+    # published to Daily Catchup. 17:00 New York first, then a few evening
+    # passes so late work still lands; an unchanged day writes nothing.
+    echo "Installing the end-of-day timer (17:00, 19:00, 21:00, 23:30 New York):"
+    cat > "$UNIT_DIR/agentprobe-today@.service" <<UNIT
+[Unit]
+Description=Build Today.jsonl and the end-of-day note for %i
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=%i
+ExecStart=$BIN today run
+UNIT
+    cat > "$UNIT_DIR/agentprobe-today@.timer" <<UNIT
+[Unit]
+Description=End-of-day note for %i
+
+[Timer]
+OnCalendar=*-*-* 17,19,21:00:00 America/New_York
+OnCalendar=*-*-* 23:30:00 America/New_York
+Persistent=true
+RandomizedDelaySec=60
+
+[Install]
+WantedBy=timers.target
+UNIT
+    systemctl daemon-reload
+    for u in $USER_LIST; do
+        systemctl enable --now "agentprobe-today@$u.timer" >/dev/null
         echo "  $u"
     done
 fi

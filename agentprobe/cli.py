@@ -231,6 +231,70 @@ def _link_sessions(config: Config, pushed: List[Session], items: List[Any]) -> N
         print("agentprobe: supabase links: %s" % exc, file=sys.stderr)
 
 
+def cmd_today(args: argparse.Namespace) -> int:
+    """Today.jsonl and the end-of-day note. See agentprobe/today.py."""
+    import json as _json
+    from datetime import date as _date
+
+    from . import today
+
+    config = Config.load()
+
+    if args.action == "notice":
+        # A SessionStart hook: never fail, never print anything but the one
+        # JSON object Claude Code reads, and print nothing at all most days.
+        try:
+            msg = today.notice(config)
+        except Exception:
+            msg = None
+        if msg:
+            print(_json.dumps({
+                "systemMessage": msg,
+                "hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": msg},
+            }))
+        return 0
+
+    day = _date.fromisoformat(args.date) if getattr(args, "date", "") else None
+    try:
+        if args.action == "add":
+            e = today.add(config, args.type, args.text, args.url)
+            print("%s %s: %s" % ("added" if e["added"] else "already there,", e["type"], e["title"]))
+        elif args.action == "prune":
+            for p in today.prune(config):
+                print("removed %s" % p)
+        elif args.action == "show":
+            res = today.build(config, day)
+            for e in res["entries"]:
+                print("%-8s %s%s" % (e["type"], e["title"],
+                                     ("  - " + e["summary"][:90]) if e.get("summary") else ""))
+            print("(%d entries, %s)" % (len(res["entries"]), res["path"]))
+        elif args.action == "run":
+            res = today.build(config, day)
+            d = day or __import__("datetime").datetime.now().astimezone().date()
+            state = today._load_state(config)
+            unchanged = (state.get("date") == d.isoformat()
+                         and state.get("digest") == today._digest(res["entries"]))
+            if res["entries"] and not unchanged:
+                doc = today.publish(config, d, res["entries"])
+                print("published %s: %s" % (doc["date"], doc["counts"]))
+            elif args.verbose:
+                print("nothing new for %s" % d.isoformat())
+            # Catchup's calendar reads the daily totals, which nothing else
+            # refreshes on a schedule. The last few days are enough: a session
+            # resumed late can still change yesterday.
+            try:
+                from . import daily
+                from datetime import timedelta as _td
+                daily.publish(since=(d - _td(days=3)).isoformat())
+            except Exception as exc:
+                print("agentprobe: daily totals: %s" % exc, file=sys.stderr)
+            today.prune(config)
+    except Exception as exc:
+        print("agentprobe: today: %s" % exc, file=sys.stderr)
+        return 1
+    return 0
+
+
 def cmd_member(args: argparse.Namespace) -> int:
     """Dashboard access: who can sign in, and as admin, collaborator or guest."""
     from .members import Members, MemberError, role_of
@@ -427,6 +491,20 @@ def main(argv: Optional[List[str]] = None) -> int:
                      help="also delete Firestore documents with no file, not only ones this machine published")
     pub.add_argument("--force", action="store_true", help="rewrite every document, changed or not")
 
+    tod = sub.add_parser("today", parents=[common],
+                         help="the day's running record (Today.jsonl) and end-of-day note")
+    tod_sub = tod.add_subparsers(dest="action", required=True)
+    tod_run = tod_sub.add_parser("run", parents=[common], help="rebuild, publish if anything changed, prune (the timer)")
+    tod_run.add_argument("--date", default="", help="YYYY-MM-DD, default today (local)")
+    tod_show = tod_sub.add_parser("show", parents=[common], help="print the day's entries")
+    tod_show.add_argument("--date", default="")
+    tod_add = tod_sub.add_parser("add", help="add a meeting, task or note the sources cannot see")
+    tod_add.add_argument("type", choices=("meeting", "task", "note"))
+    tod_add.add_argument("text")
+    tod_add.add_argument("--url", default="")
+    tod_sub.add_parser("prune", help="delete Today.jsonl folders older than three days")
+    tod_sub.add_parser("notice", help="SessionStart hook: mention today's note after 17:00")
+
     mem = sub.add_parser("member", parents=[common],
                          help="manage who can sign in to the dashboard, and as what")
     mem_sub = mem.add_subparsers(dest="action", required=True)
@@ -455,6 +533,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return cmd_publish_docs(args)
     if args.command == "member":
         return cmd_member(args)
+    if args.command == "today":
+        return cmd_today(args)
     return cmd_status(args)
 
 
