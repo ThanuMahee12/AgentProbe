@@ -53,6 +53,8 @@ agentprobe/
   probes/
     base.py       probe interface + shared identity helpers
     claude.py     Claude Code JSONL parser
+    antigravity.py  Antigravity SQLite conversations; protobuf text only, no command/file extraction
+    gemini.py     Gemini CLI session-JSON parser (poll-and-diff: no hook, the retry timer drives it)
 install.sh        machine-global installer: /opt tree, launcher, hooks, MCP, content timer
 docs/             install, MCP and content-model reference (built with zensical.toml)
 .claude-plugin/   marketplace.json - makes this repo installable as a plugin source

@@ -39,8 +39,8 @@ dashboard that reads what this writes, rendering your work day by day.
 | Provider    | Source                            | Method          | Status |
 |-------------|-----------------------------------|-----------------|--------|
 | Claude Code | `~/.claude/projects/*/*.jsonl`     | SessionEnd hook | ✅ working |
-| Antigravity | workspace storage                  | poll + diff     | planned |
-| Gemini CLI  | `~/.gemini/tmp/`                   | poll + diff     | planned |
+| Antigravity | `~/.gemini/antigravity-cli/conversations/*.db` | SQLite read | ✅ text only: protobuf, no schema |
+| Gemini CLI  | `~/.gemini/tmp/*/chats/session-*.json` | poll + diff | ✅ working (verified on 0.60.0) |
 | Copilot     | VS Code extension storage          | poll + diff     | planned |
 | Cursor      | `workspaceStorage/*.vscdb`         | SQLite read     | planned |
 

@@ -25,13 +25,17 @@ from typing import List, Optional
 from . import health
 from .config import Config
 from .context import extract_many
+from .probes.antigravity import AntigravityProbe
+from .probes.base import Probe
 from .probes.claude import ClaudeProbe
+from .probes.gemini import GeminiProbe
 from .schema import Session
 
 
-def _probes(config: Config) -> List[ClaudeProbe]:
-    # Only Claude for now; the poll-based probes register here as they land.
-    return [ClaudeProbe(user_email=config.user_email)]
+def _probes(config: Config) -> List[Probe]:
+    # Poll-based probes register here as they land.
+    return [ClaudeProbe(user_email=config.user_email), GeminiProbe(user_email=config.user_email),
+            AntigravityProbe(user_email=config.user_email)]
 
 
 def _collect(config: Config) -> List[Session]:
