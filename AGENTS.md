@@ -59,7 +59,7 @@ plugins/agentprobe/
   .claude-plugin/plugin.json
   hooks/hooks.json   SessionEnd -> agentprobe push --quiet
   .mcp.json          agentprobe mcp
-  skills/            init, storage-connect, decision, ideas, mr-review, machine-setup, agent-memory
+  skills/            init, storage-connect, task, decision, ideas, mr-review, machine-setup, agent-memory
 ```
 
 The plugin is the Claude Code half of the wiring; `install.sh` still wires the
