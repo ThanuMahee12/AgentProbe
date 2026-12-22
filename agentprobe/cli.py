@@ -20,7 +20,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
-from typing import List, Optional
+from typing import Any, List, Optional
 
 from . import health
 from .config import Config
@@ -184,7 +184,9 @@ def _push(args: argparse.Namespace, config: Config) -> int:
 
         context_writes = 0
         if pushed and not interrupted:
-            context_writes = store.push_context(extract_many(pushed))
+            items = extract_many(pushed)
+            context_writes = store.push_context(items)
+            _link_sessions(config, pushed, items)
         state.save()
 
         if interrupted:
@@ -207,6 +209,26 @@ def _push(args: argparse.Namespace, config: Config) -> int:
         health.record(config, False, error=str(exc))
         print("agentprobe: push failed: %s" % exc, file=sys.stderr)
         return 0
+
+
+def _link_sessions(config: Config, pushed: List[Session], items: List[Any]) -> None:
+    """Record which merge requests and tickets each pushed session touched.
+
+    Supabase is optional and secondary: no URL configured means skip, and a
+    failure is reported without touching the push result.
+    """
+    if not config.supabase_url:
+        return
+    try:
+        from . import graph
+        from .relations import Relations
+
+        by_session = graph.session_edges(items)
+        edges = [e for s in pushed for e in by_session.get(s.session_id, [])]
+        graph.replace(Relations(config), "push",
+                      [("sessions", s.session_id) for s in pushed], edges)
+    except Exception as exc:
+        print("agentprobe: supabase links: %s" % exc, file=sys.stderr)
 
 
 def cmd_publish_docs(args: argparse.Namespace) -> int:

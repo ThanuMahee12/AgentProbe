@@ -77,6 +77,14 @@ class Relations:
             json=list(rows), params=params, headers=headers, timeout=self.timeout,
         )).json()
 
+    def delete(self, table: str, match: Dict[str, str]) -> None:
+        if not match:
+            # An empty filter deletes every row.
+            raise RelationsError("delete needs a filter")
+        self._check(self._session.delete(
+            "%s/rest/v1/%s" % (self.url, table), params=match, timeout=self.timeout,
+        ))
+
     def update(self, table: str, match: Dict[str, str],
                fields: Dict[str, Any]) -> List[Dict[str, Any]]:
         if not match:

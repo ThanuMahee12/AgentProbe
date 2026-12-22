@@ -40,6 +40,7 @@ agentprobe/
   context.py      URL extraction, classification, keyword tokenizer
   store.py        Firestore client - writes, and the read path search uses
   relations.py    Supabase client over PostgREST - the relational half (supabase/migrations/)
+  graph.py        edges into Supabase `links`: doc -> topic/MR on publish, session -> MR/ticket on push
   search.py       keyword search over the archive - PROVISIONAL, see below
   memory.py       the shared memory record
   mcp_server.py   MCP server over stdio - memory + archive tools

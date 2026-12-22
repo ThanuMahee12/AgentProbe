@@ -369,4 +369,29 @@ def publish(store: Firestore, root: str, dry_run: bool = False,
     for p in stale:
         state.data.pop(p, None)
     state.save()
+    stats["linked"] = _link(store.config, docs, changed, stale, stats)
     return stats
+
+
+def _link(config: Any, docs: Dict[str, Dict[str, Any]], changed: List[str],
+          stale: List[str], stats: Dict[str, Any]) -> int:
+    """Mirror the changed documents' edges into Supabase.
+
+    After the Firestore commit and never instead of it: Supabase is the index,
+    Firestore the record, so a link failure is reported and the publish stands.
+    A machine with no Supabase configured simply skips this.
+    """
+    if not (changed or stale) or not getattr(config, "supabase_url", ""):
+        return 0
+    try:
+        from .. import graph
+        from ..relations import Relations
+
+        edges = []
+        for path in changed:
+            edges.extend(graph.doc_edges(path.split("/", 1)[0], docs[path]))
+        sources = [tuple(p.split("/", 1)) for p in changed + stale]
+        return graph.replace(Relations(config), "publish-docs", sources, edges)
+    except Exception as exc:
+        stats["errors"].append("supabase links: %s" % exc)
+        return 0
