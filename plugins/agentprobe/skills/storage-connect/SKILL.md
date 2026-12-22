@@ -74,23 +74,25 @@ claim the setup is complete without them.
 
 ## 4. Supabase
 
-The user creates the project, then applies the schema:
+The user creates the project, then applies every file in `supabase/migrations/`
+in order (through the Supabase MCP `apply_migration`, or `supabase db push`). Run
+the security advisor afterwards and fix what it reports in a new migration.
+
+Set `supabase_url` in `config.json`. The secret key (`sb_secret_...`, not the
+`sb_publishable_...` one, which RLS reduces to empty results) goes in a file the
+user creates themselves, mode 640, owned like `sa.json`. Have them write it with a
+hidden prompt so the key never enters the conversation:
 
 ```
-supabase/migrations/0001_relations.sql
+! read -rsp 'service key: ' K && printf 'SUPABASE_URL=<url>\nSUPABASE_SERVICE_KEY=%s\n' "$K" | sudo install -m 640 -o root -g <group> /dev/stdin /etc/agentcontext/supabase.env; unset K
 ```
 
-The service-role key goes in a file the user creates themselves, mode 640, owned
-like `sa.json`:
+Rewrite the whole file rather than editing it in place: `open(p, "w")` truncates
+before a read in the same expression sees the old contents.
 
-```
-SUPABASE_URL=...
-SUPABASE_SERVICE_KEY=...
-```
-
-**Nothing in AgentProbe reads Supabase yet.** `config.py` has no Supabase keys and
-there is no Supabase store. Say that plainly: this step prepares the credential and
-the schema, and the connection is not live until that code exists.
+`agentprobe doctor` then checks the URL, that the key is accepted as a secret key,
+and that the schema is reachable. `agentprobe/relations.py` is the client; no
+capture path writes to it yet.
 
 ## 5. Prove it
 

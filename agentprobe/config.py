@@ -33,6 +33,10 @@ FIREBASE_TOOLS_FALLBACKS = [
     "/root/.config/configstore/firebase-tools.json",
 ]
 
+#: The Supabase service key. Kept out of config.json, which is world-readable,
+#: and in KEY=VALUE form so a shell can source the same file.
+SUPABASE_ENV_PATH = os.path.join(CONFIG_DIR, "supabase.env")
+
 DEFAULT_PROJECT = "agentcontext-sessions"
 
 #: Where the markdown content tree lives. Under agents/probe/ so everything
@@ -94,6 +98,16 @@ class Config:
             os.path.expanduser("~/.local/state/agentprobe"),
         )
 
+    @property
+    def supabase_url(self) -> str:
+        return self._get("supabase_url", "SUPABASE_URL",
+                         _env_file(SUPABASE_ENV_PATH).get("SUPABASE_URL", "")).rstrip("/")
+
+    def supabase_key(self) -> str:
+        """Environment first, then the env file. Empty when neither is readable."""
+        return (os.environ.get("SUPABASE_SERVICE_KEY")
+                or _env_file(SUPABASE_ENV_PATH).get("SUPABASE_SERVICE_KEY", ""))
+
     def service_account_path(self) -> Optional[str]:
         for candidate in (
             os.environ.get("AGENTPROBE_CREDENTIALS"),
@@ -139,4 +153,23 @@ class Config:
             "content_root": self.content_root,
             "credential": "service-account" if sa else ("refresh-token" if rt else None),
             "credential_path": sa or rt,
+            "supabase_url": self.supabase_url or None,
+            "supabase_key": bool(self.supabase_key()),
         }
+
+
+def _env_file(path: str) -> Dict[str, str]:
+    """KEY=VALUE lines. An unreadable file is empty, not an error: on a shared box
+    most accounts are not meant to read it."""
+    out: Dict[str, str] = {}
+    try:
+        with open(path, "r", encoding="utf-8") as fh:
+            for line in fh:
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                key, _, value = line.partition("=")
+                out[key.strip()] = value.strip().strip("'\"")
+    except OSError:
+        pass
+    return out

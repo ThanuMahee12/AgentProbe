@@ -183,6 +183,41 @@ def check_firestore(config: Config) -> Group:
     return g
 
 
+def check_supabase(config: Config) -> Group:
+    g = Group("Supabase")
+    from .config import SUPABASE_ENV_PATH
+
+    if not config.supabase_url:
+        g.checks.append(Check("url", SKIP, "not configured",
+                              "set supabase_url in %s" % CONFIG_PATH))
+        return g
+    g.checks.append(Check("url", OK, config.supabase_url))
+
+    if not config.supabase_key():
+        readable = os.access(SUPABASE_ENV_PATH, os.R_OK)
+        g.checks.append(Check(
+            "service key", FAIL,
+            "%s %s" % (SUPABASE_ENV_PATH, "has no SUPABASE_SERVICE_KEY" if readable
+                       else "is missing or NOT READABLE by this user"),
+            "see the storage-connect skill; the file is mode 640, root:<group>",
+        ))
+        return g
+
+    try:
+        from .relations import Relations
+
+        rel = Relations(config)
+        rel.timeout = TIMEOUT
+        rel.ping()
+        g.checks.append(Check("service key", OK, "accepted as a secret key"))
+        rel.select("tasks", {"select": "id", "limit": "1"})
+        g.checks.append(Check("schema", OK, "tasks table reachable"))
+    except Exception as exc:
+        g.checks.append(Check("service key", FAIL, str(exc)[:90],
+                              "a publishable key is refused here; use the sb_secret_ key"))
+    return g
+
+
 #: label -> (config file relative to $HOME, key holding the servers)
 MCP_CLIENTS = (
     ("claude", ".claude.json", "mcpServers"),
@@ -295,6 +330,7 @@ def collect(config: Optional[Config] = None, auth: bool = True,
     groups = [check_runtime(), check_config(config)]
     if network:
         groups.append(check_firestore(config))
+        groups.append(check_supabase(config))
     groups.extend([check_mcp(), check_agents(), check_tools(auth=auth)])
     return groups
 

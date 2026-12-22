@@ -39,6 +39,7 @@ agentprobe/
   schema.py       the normalized Session record every probe produces
   context.py      URL extraction, classification, keyword tokenizer
   store.py        Firestore client - writes, and the read path search uses
+  relations.py    Supabase client over PostgREST - the relational half (supabase/migrations/)
   search.py       keyword search over the archive - PROVISIONAL, see below
   memory.py       the shared memory record
   mcp_server.py   MCP server over stdio - memory + archive tools
