@@ -177,6 +177,33 @@ printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' \
 
 ---
 
+## Installing as a Claude Code plugin
+
+The repo is also a plugin marketplace. The plugin carries the `SessionEnd` hook,
+the memory MCP server and the setup skills, so Claude Code needs no edit to
+`settings.json` by hand.
+
+```bash
+claude plugin marketplace add <path-or-owner/repo>
+claude plugin install agentprobe@agentprobe
+```
+
+It still needs the `agentprobe` CLI on PATH and a credential, so run `install.sh`
+with `--no-hooks` for the Claude half and let the plugin supply the hook:
+
+```bash
+sudo ./install.sh --no-hooks
+```
+
+Not enabling both matters: with the plugin and the installer's hook both
+registered, every session pushes twice. The hook applies to sessions started
+after the plugin is enabled, not to ones already running.
+
+One thing to confirm before relying on it: Claude Code may give `SessionEnd`
+hooks only a short time budget (about 1.5 seconds was reported, unverified). A
+large first push can exceed that. Back-fill with `agentprobe push -v` once by
+hand; later sessions are small.
+
 ## Firestore setup
 
 The database needs indexes the dashboard repo carries in

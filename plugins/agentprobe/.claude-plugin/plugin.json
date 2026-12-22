@@ -1,0 +1,6 @@
+{
+  "name": "agentprobe",
+  "version": "0.1.0",
+  "description": "Saves every agent session to the shared store and serves memory and history back over MCP.",
+  "author": { "name": "thanujan.mahendran" }
+}
