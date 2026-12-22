@@ -54,13 +54,21 @@ create index tasks_tags on tasks using gin (tags);
 -- ticket text. body_sha is computed here, not by the writer, so no client can skip
 -- or disagree about it: writing the same update twice (a retry, or an offline
 -- queue replaying) hits the unique key and does nothing.
+--
+-- convert_to() is only STABLE, which a generated column rejects. The wrapper
+-- declares it IMMUTABLE, which holds because the database encoding is fixed at
+-- creation and Supabase's is always UTF8.
+
+create function summary_sha(s text) returns text
+language sql immutable as $$
+  select encode(sha256(convert_to(lower(btrim(s)), 'UTF8')), 'hex')
+$$;
 
 create table ticket_updates (
   id         bigint generated always as identity primary key,
   ref_id     bigint not null references refs (id) on delete cascade,
   summary    text not null check (char_length(summary) between 1 and 500),
-  body_sha   text generated always as
-             (encode(sha256(convert_to(lower(btrim(summary)), 'UTF8')), 'hex')) stored,
+  body_sha   text generated always as (summary_sha(summary)) stored,
   created_by text,
   created_at timestamptz not null default now(),
   unique (ref_id, body_sha)
