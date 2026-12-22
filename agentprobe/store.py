@@ -129,7 +129,7 @@ class Credentials:
     # -- service account ------------------------------------------------- #
 
     @staticmethod
-    def _from_service_account(path: str) -> Tuple[str, float]:
+    def _from_service_account(path: str, scope: str = SCOPE) -> Tuple[str, float]:
         from cryptography.hazmat.primitives import hashes, serialization
         from cryptography.hazmat.primitives.asymmetric import padding
 
@@ -144,7 +144,7 @@ class Credentials:
         header = {"alg": "RS256", "typ": "JWT"}
         claims = {
             "iss": key["client_email"],
-            "scope": SCOPE,
+            "scope": scope,
             "aud": TOKEN_URL,
             "iat": now,
             "exp": now + 3600,

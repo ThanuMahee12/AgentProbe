@@ -34,7 +34,7 @@ re-running after a resumed session updates in place instead of duplicating.
 
 ```
 agentprobe/
-  cli.py          status, push, export, mcp, doctor, publish-docs
+  cli.py          status, push, export, mcp, doctor, publish-docs, member
   config.py       machine-global config and credential resolution
   schema.py       the normalized Session record every probe produces
   context.py      URL extraction, classification, keyword tokenizer
@@ -43,6 +43,7 @@ agentprobe/
   graph.py        edges into Supabase `links`: doc -> topic/MR on publish, session -> MR/ticket on push
   search.py       keyword search over the archive - PROVISIONAL, see below
   memory.py       the shared memory record
+  members.py      dashboard accounts and their app_role claim (`agentprobe member`)
   mcp_server.py   MCP server over stdio - memory + archive tools
   doctor.py       setup diagnostics; exits with the failure count
   health.py       last-push result (shown by `status`) and the per-user push lock

@@ -231,6 +231,32 @@ def _link_sessions(config: Config, pushed: List[Session], items: List[Any]) -> N
         print("agentprobe: supabase links: %s" % exc, file=sys.stderr)
 
 
+def cmd_member(args: argparse.Namespace) -> int:
+    """Dashboard access: who can sign in, and as admin, collaborator or guest."""
+    from .members import Members, MemberError, role_of
+    from .store import AuthError
+
+    try:
+        members = Members()
+        if args.action == "add":
+            r = members.set_role(args.email, args.role)
+            print("%s %s as %s" % ("created" if r["created"] else "updated", r["email"], r["role"]))
+            if r["reset_link"]:
+                print("send them this link to set a password:\n  %s" % r["reset_link"])
+            else:
+                print("they must sign out and back in for the new role to apply")
+        elif args.action == "list":
+            for u in sorted(members.list(), key=lambda u: u.get("email", "")):
+                print("%-40s %-13s %s" % (u.get("email", "?"), role_of(u) or "-",
+                                          "disabled" if u.get("disabled") else ""))
+        elif args.action == "remove":
+            print("disabled %s" % args.email if members.remove(args.email) else "no such account")
+    except (MemberError, AuthError) as exc:
+        print("agentprobe: %s" % exc, file=sys.stderr)
+        return 1
+    return 0
+
+
 def cmd_publish_docs(args: argparse.Namespace) -> int:
     """Publish the markdown content tree to Firestore, one collection per kind."""
     from .content.kinds import BY_FOLDER
@@ -401,6 +427,16 @@ def main(argv: Optional[List[str]] = None) -> int:
                      help="also delete Firestore documents with no file, not only ones this machine published")
     pub.add_argument("--force", action="store_true", help="rewrite every document, changed or not")
 
+    mem = sub.add_parser("member", parents=[common],
+                         help="manage who can sign in to the dashboard, and as what")
+    mem_sub = mem.add_subparsers(dest="action", required=True)
+    mem_add = mem_sub.add_parser("add", help="create or update a member")
+    mem_add.add_argument("email")
+    mem_add.add_argument("role", choices=("admin", "collaborator", "guest"))
+    mem_sub.add_parser("list", help="every account and its role")
+    mem_rm = mem_sub.add_parser("remove", help="revoke access (disables, does not delete)")
+    mem_rm.add_argument("email")
+
     args = parser.parse_args(argv)
 
     if args.command == "push":
@@ -417,6 +453,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         return cmd_daily(args)
     if args.command == "publish-docs":
         return cmd_publish_docs(args)
+    if args.command == "member":
+        return cmd_member(args)
     return cmd_status(args)
 
 
