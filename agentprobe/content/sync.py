@@ -192,6 +192,11 @@ def _review_record(kind: Kind, rel: str, raw: str) -> Dict[str, Any]:
         "status": review.get("my_status", ""),
         "tags": [t for t in ("review", rtype.lower(), review.get("severity")) if t],
         "url": review.get("link", ""),
+        # So a review shows on its topic's dashboard and its project's page,
+        # through the same backlinks every other kind gets.
+        "project": review.get("project", ""),
+        "topics": review.get("topics") or [],
+        "related": review.get("related") or [],
     }
     for key in ("agent", "tools", "model", "session", "os_user", "host"):
         if prov.get(key):

@@ -96,6 +96,8 @@ ls /mnt/s3-thanudev12/agents/probe/content/reviews/*/*/*/<repo>-MR<num>.json 2>/
   "repo": "group/project",
   "title": "...",
   "link": "https://...",
+  "project": "data-alchemy",
+  "topics": ["alerting"],
   "docs": [
     {"link": "https://...", "note": "the ticket this closes and why it matters"}
   ],
@@ -134,6 +136,10 @@ ls /mnt/s3-thanudev12/agents/probe/content/reviews/*/*/*/<repo>-MR<num>.json 2>/
 - `author` is who wrote the comment: `claude`, `gemini` (a Gemini run or its code
   review bot), `user`, or another reviewer's name. Copy other people's comments in
   as they are; never rewrite them as yours.
+- `project` and `topics` are slugs of existing `content/projects/` and
+  `content/topics/` documents; the review then appears on that topic's page.
+  Check with `ls /mnt/s3-thanudev12/agents/probe/content/topics/`, and leave them
+  out rather than invent one.
 - The top-level `severity` is the highest of the comment severities.
 - `my_status` is the user's own verdict: `pending`, `commented`,
   `changes_requested` or `approved`. It is the user's decision, not yours - set
@@ -167,7 +173,13 @@ Then set `my_status` to `approved` in the record.
 
 ## 7. Publishing
 
-`agentprobe publish-docs` publishes `content/reviews/` to the `reviews` Firestore
-collection, on the 30-minute timer or immediately when run. Each record becomes
+After writing or updating the record, publish it straight away rather than
+waiting for the 30-minute timer:
+
+```bash
+agentprobe publish-docs
+```
+
+That publishes `content/reviews/` to the `reviews` Firestore collection. Each record becomes
 a searchable document (problem, solution, impact and comments as headings), with
 the JSON kept whole under `review`. It lands as a draft; leave `visibility` out.
