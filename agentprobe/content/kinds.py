@@ -1,4 +1,4 @@
-"""The eight kinds of content, and where each is filed on disk and in Firestore."""
+"""The kinds of content, and where each is filed on disk and in Firestore."""
 
 from __future__ import annotations
 
@@ -16,6 +16,9 @@ class Kind:
     dated: bool = True
     #: A catchup is one file per day, named by the day itself.
     daily: bool = False
+    #: Reviews are structured records an agent writes and rewrites, not prose,
+    #: so they are JSON rather than markdown with frontmatter.
+    ext: str = ".md"
 
 
 KINDS = (
@@ -26,6 +29,7 @@ KINDS = (
     Kind("brainstorms", "brainstorms"),
     Kind("workflows", "workflows"),
     Kind("catchups", "catchups", daily=True),
+    Kind("reviews", "reviews", ext=".json"),
     Kind("topics", "topics", dated=False),
     # Not `projects`: that top-level collection already holds the session
     # archive (projects/{project}/days/...), and a content document written at

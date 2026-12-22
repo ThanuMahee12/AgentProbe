@@ -64,13 +64,13 @@ def check_mount(root: str) -> None:
 # --------------------------------------------------------------------------- #
 
 
-def _files(path: str) -> List[str]:
+def _files(path: str, ext: str = ".md") -> List[str]:
     out = []
     for dirpath, dirs, files in os.walk(path):
         # _templates and dot-directories (a stray .git) are not content
         dirs[:] = sorted(d for d in dirs if not d.startswith((".", "_")))
         for name in sorted(files):
-            if name.endswith(".md") and not name.startswith(("_", ".")) and name != "README.md":
+            if name.endswith(ext) and not name.startswith(("_", ".")) and name != "README.md":
                 out.append(os.path.relpath(os.path.join(dirpath, name), path))
     return out
 
@@ -144,6 +144,67 @@ def _record(kind: Kind, rel: str, raw: str) -> Dict[str, Any]:
     }
 
 
+def _review_body(review: Dict[str, Any]) -> str:
+    """A review record rendered as the markdown every other kind carries.
+
+    The JSON is kept whole under `review` for the dashboard; this body is what
+    headings, link extraction and keyword search run over, so a review is found
+    and navigated exactly like a discussion is.
+    """
+    out = []
+    if review.get("link"):
+        out.append("Reviewed [%s](%s) in %s." % (review.get("title") or "the change",
+                                                  review["link"], review.get("repo", "")))
+    for doc in review.get("docs") or []:
+        if isinstance(doc, dict) and doc.get("link"):
+            out.append("- [%s](%s)" % (doc.get("note") or doc["link"], doc["link"]))
+    for heading, key in (("Summary", "desc"), ("Problem", "problem_statement"),
+                         ("Solution", "solution_summary"), ("Production impact", "production_impact")):
+        if review.get(key):
+            out.append("\n## %s\n\n%s" % (heading, review[key]))
+    comments = [c for c in review.get("comments") or [] if isinstance(c, dict)]
+    if comments:
+        out.append("\n## Comments\n")
+        for c in comments:
+            where = "%s:%s" % (c.get("file", ""), c.get("line", "")) if c.get("file") else "summary"
+            tags = ", ".join(str(c[k]) for k in ("author", "severity", "status") if c.get(k))
+            line = "- `%s` (%s): %s" % (where, tags, c.get("body", ""))
+            if c.get("unmet"):
+                line += " Still unmet: %s" % c["unmet"]
+            out.append(line)
+    return "\n".join(out).strip() + "\n"
+
+
+def _review_record(kind: Kind, rel: str, raw: str) -> Dict[str, Any]:
+    review = json.loads(raw)
+    if not isinstance(review, dict):
+        raise ValueError("not a JSON object")
+    prov = review.get("provenance") if isinstance(review.get("provenance"), dict) else {}
+    num = review.get("num", "")
+    rtype = review.get("type") or "MR"
+    label = "%s %s%s" % (review.get("repo", ""), "!" if rtype == "MR" else "#", num)
+
+    # Built as a markdown document so every field the dashboard and search rely
+    # on is derived the same way, then the structured record rides alongside.
+    meta = {
+        "title": "%s: %s" % (label.strip(), review.get("title", "")),
+        "description": review.get("desc", ""),
+        "status": review.get("my_status", ""),
+        "tags": [t for t in ("review", rtype.lower(), review.get("severity")) if t],
+        "url": review.get("link", ""),
+    }
+    for key in ("agent", "tools", "model", "session", "os_user", "host"):
+        if prov.get(key):
+            meta[key] = prov[key]
+    raw_md = "---\n%s\n---\n\n%s" % (json.dumps(meta), _review_body(review))
+    rec = _record(kind, rel[: -len(kind.ext)] + ".md", raw_md)
+    rec["source"] = "content/%s/%s" % (kind.folder, rel.replace(os.sep, "/"))
+    rec["review"] = review
+    rec["severity"] = review.get("severity", "")
+    rec["repo"] = review.get("repo", "")
+    return rec
+
+
 def load(root: str) -> Dict[str, Any]:
     """-> {"docs": {firestore_path: record}, "errors": [...], "dangling": [...]}"""
     docs: Dict[str, Dict[str, Any]] = {}
@@ -153,9 +214,19 @@ def load(root: str) -> Dict[str, Any]:
         base = os.path.join(root, kind.folder)
         if not os.path.isdir(base):
             continue
-        for rel in _files(base):
+        for rel in _files(base, kind.ext):
             with open(os.path.join(base, rel), "r", encoding="utf-8") as fh:
-                rec = _record(kind, rel, fh.read())
+                raw = fh.read()
+            if kind.ext == ".json":
+                # An agent may be mid-edit or have written a bad record; one
+                # broken file must not stop the rest of the tree publishing.
+                try:
+                    rec = _review_record(kind, rel, raw)
+                except ValueError as exc:
+                    errors.append("content/%s/%s: %s" % (kind.folder, rel, exc))
+                    continue
+            else:
+                rec = _record(kind, rel, raw)
             key = "%s/%s" % (kind.collection, rec["id"])
             if key in docs:
                 # Ids are slugs so that links between documents stay readable.

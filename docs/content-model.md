@@ -15,6 +15,7 @@ dashboard. This page is the format an author, human or agent, writes.
   brainstorms/  YYYY/MM/DD/<slug>.md    longer exploratory pieces
   workflows/    YYYY/MM/DD/<slug>.md    how a thing is done, step by step
   catchups/     YYYY/MM/DD.md           one per day: what happened, what is next
+  reviews/      YYYY/MM/DD/<repo>-MR<num>.json   an MR/PR review record (the mr-review skill)
   topics/       <slug>.md               a subject, described once, linked from everywhere
   projects/     <slug>.md               a project: what it is, where it lives
 ```
@@ -36,6 +37,7 @@ starting with `_` or `.` and any `README.md` are ignored.
 | `brainstorms/` | `brainstorms` |
 | `workflows/` | `workflows` |
 | `catchups/` | `catchups` (id is the date, `2026-09-30`) |
+| `reviews/` | `reviews` - JSON, not markdown; the record is kept whole under `review` and also rendered as a searchable body |
 | `topics/` | `topics` |
 | `projects/` | **`project_docs`**, because `projects` already holds the session archive |
 

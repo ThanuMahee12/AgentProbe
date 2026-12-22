@@ -79,13 +79,14 @@ Record the URL each post returns.
 
 `findmnt /mnt/s3-thanudev12` must succeed, or stop.
 
-File: `/mnt/s3-thanudev12/agents/probe/reviews/YYYY/MM/DD/MR<num>.json` for GitLab,
-`PR<num>.json` for GitHub, with today's UTC date computed at runtime. First look
-for an existing record of the same MR and update that one instead of starting a
-second:
+File: `/mnt/s3-thanudev12/agents/probe/content/reviews/YYYY/MM/DD/<repo>-MR<num>.json`
+for GitLab, `<repo>-PR<num>.json` for GitHub, where `<repo>` is the repo path
+with `/` replaced by `-` (MR numbers repeat across repos) and the date is today's
+UTC date computed at runtime. First look for an existing record of the same MR
+and update that one, in place, instead of starting a second:
 
 ```bash
-ls /mnt/s3-thanudev12/agents/probe/reviews/*/*/*/MR<num>.json 2>/dev/null
+ls /mnt/s3-thanudev12/agents/probe/content/reviews/*/*/*/<repo>-MR<num>.json 2>/dev/null
 ```
 
 ```json
@@ -166,6 +167,7 @@ Then set `my_status` to `approved` in the record.
 
 ## 7. Publishing
 
-This file is not markdown, so the 30-minute content timer does not pick it up. As
-far as I know the publisher walks `.md` files only. Until a reviews kind is added
-to `content/`, the record lives in S3 and is read from there.
+`agentprobe publish-docs` publishes `content/reviews/` to the `reviews` Firestore
+collection, on the 30-minute timer or immediately when run. Each record becomes
+a searchable document (problem, solution, impact and comments as headings), with
+the JSON kept whole under `review`. It lands as a draft; leave `visibility` out.
